@@ -16,6 +16,8 @@ Set these in Vercel, Project Settings, Environment Variables (Production):
 
 They are read only inside `api/quran.js` and never reach the browser. Optional: `QF_TRANSLATION_ID` (default 20, Sahih International) and `QF_TAFSIR_ID` (default 169, Ibn Kathir abridged, English).
 
+`QAF_API_KEY` is the Qaf API key (qaf.ai, Settings, API). It is read only inside `api/deeper.js`, which searches classical sources for the "More from classical sources" link.
+
 `/api/quran?verse=1:3` returns the Arabic, translation and word by word. `/api/quran?tafsir=1:3` returns the tafsir.
 
 ## Roots (Quranic Universal Library)

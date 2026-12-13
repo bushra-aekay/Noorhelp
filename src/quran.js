@@ -127,3 +127,18 @@ export function loadSnippet(card) {
   p.then((r) => { if (r.ayahFailed) done.delete(card.id); });
   return p;
 }
+
+/* ---- more from classical sources: /api/deeper, which searches Qaf ---- */
+export async function getDeeper(word, verse) {
+  const id = 'deeper:' + word + '|' + verse;
+  if (mem.has(id)) return mem.get(id);
+  const saved = store.get('q:' + id, null);
+  if (saved) { mem.set(id, saved); return saved; }
+  const r = await fetch('/api/deeper?word=' + encodeURIComponent(word) + '&verse=' + encodeURIComponent(verse));
+  if (!r.ok) throw new Error('unavailable');
+  const body = await r.json();
+  if (!body || !Array.isArray(body.passages)) throw new Error('unavailable');
+  store.set('q:' + id, body); // searches are limited, so a result is kept
+  mem.set(id, body);
+  return body;
+}

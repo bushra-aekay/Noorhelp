@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 const SOURCES = [
   ['Quran.com / Quran Foundation', 'The Arabic text (Uthmani), the English translation (Sahih International), word by word meanings and the tafsir (Ibn Kathir, abridged), through the Quran Foundation API.'],
   ['Quranic Universal Library (Tarteel)', 'The root of each word.'],
+  ['Qaf', 'Passages from classical books, found by Qaf\'s search. Search by Qaf.'],
   ['Written for NoorHelp', 'The hook lines, the word notes and the one line that connects each verse to an ordinary day.'],
   ['Fonts', 'Newsreader, Instrument Sans and Amiri Quran, from Google Fonts, under the Open Font License.'],
 ];

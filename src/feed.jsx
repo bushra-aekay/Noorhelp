@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { store, MIN, pad, timeOfDay, fmtLong } from './lib.js';
 import { pick, bucketOf, cardDone, resolve, setBeforeHidden, checkpoint, armOf } from './engine.js';
-import { loadSnippet } from './quran.js';
+import { loadSnippet, getDeeper } from './quran.js';
 
 const CHECKPOINT_EVERY = 6;            // cards
 const CHECKPOINT_MINUTES = 10;         // of break, whichever comes first
@@ -47,9 +47,42 @@ function Layer({ label, source, children }) {
 
 const Quiet = ({ children }) => <p className="label" style={{ fontSize: 14 }}>{children}</p>;
 
-function Snippet({ card, active, openToken, onLayer }) {
+/* More from classical sources: whatever Qaf's search returns for the key word, nothing written by us */
+function Deeper({ word, verse, onClose }) {
+  const [state, setState] = useState({ status: 'loading', passages: [] });
+  useEffect(() => {
+    let live = true;
+    getDeeper(word, verse).then((d) => { if (live) setState({ status: 'ok', passages: d.passages }); }).catch(() => { if (live) setState({ status: 'fail', passages: [] }); });
+    return () => { live = false; };
+  }, [word, verse]);
+  return (
+    <div className="absolute inset-0 fade-in" style={{ background: 'var(--bg)', zIndex: 4 }}>
+      <button className="btn-text" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', right: 24, zIndex: 5 }} onClick={onClose}>Close</button>
+      <div data-scroller style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain', padding: '88px 24px 96px' }}>
+        <div className="mx-auto" style={{ maxWidth: 480 }}>
+          <p className="label">More from classical sources</p>
+          {state.status === 'loading' && <p className="label mt-8" style={{ fontSize: 14 }}>Searching.</p>}
+          {state.status === 'fail' && <p className="label mt-8" style={{ fontSize: 14 }}>Couldn't load that right now.</p>}
+          {state.status === 'ok' && state.passages.length === 0 && <p className="label mt-8" style={{ fontSize: 14 }}>Nothing found for this word.</p>}
+          {state.passages.map((p) => (
+            <article key={p.id} className="mt-8 pt-6" style={{ borderTop: '1px solid var(--line)' }}>
+              <p className="serif" style={{ fontSize: 22, lineHeight: 1.3 }}>{p.book}</p>
+              <p className="label mt-1">{p.author}{p.pages ? ' · ' + (p.pages.vol ? 'vol. ' + p.pages.vol + ', ' : '') + 'p. ' + p.pages.page : ''}</p>
+              <p dir="rtl" className="mt-4" style={{ fontFamily: "'Amiri Quran', serif", fontSize: 20, lineHeight: 2, textAlign: 'right' }}>{p.text}</p>
+              {p.url && <a href={p.url} target="_blank" rel="noopener noreferrer" className="label inline-block mt-2" style={{ color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 13 }}>Read on Qaf</a>}
+            </article>
+          ))}
+          <p className="label mt-10" style={{ fontSize: 12 }}>Search by Qaf</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Snippet({ card, active, openToken, onLayer, onOverlay }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null); // null while loading
+  const [deeper, setDeeper] = useState(false);
   const sc = useRef(null);
   const reached = useRef(0);
   const tok = useRef(openToken);
@@ -63,7 +96,9 @@ function Snippet({ card, active, openToken, onLayer }) {
 
   useEffect(() => { if (active && openToken !== tok.current) setOpen(true); tok.current = openToken; }, [openToken, active]);
   useEffect(() => { if (open) { reached.current = Math.max(reached.current, 1); onLayer(reached.current); } }, [open]);
-  useEffect(() => { if (!active) { setOpen(false); } }, [active]);
+  useEffect(() => { if (!active) { setOpen(false); setDeeper(false); } }, [active]);
+
+  useEffect(() => { if (onOverlay) onOverlay(deeper); }, [deeper]);
 
   const onScroll = () => {
     const el = sc.current; if (!el) return;
@@ -127,7 +162,14 @@ function Snippet({ card, active, openToken, onLayer }) {
   }
   if (layers.length === 0) layers.push({ label: card.ref, source: Q, body: <Quiet>Couldn't load the ayah right now.</Quiet> });
   const last = layers.length - 1;
-  const link = <a href={url} target="_blank" rel="noopener noreferrer" className="label inline-block mt-8" style={{ color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 14 }}>Read the full ayah on Quran.com</a>;
+  const keyWord = words.length ? String(words[0].arabic || '') : '';
+  const verseKey = card.auto ? card.key : card.surah + ':' + String(card.ayahs).split('-')[0];
+  const link = (
+    <div className="mt-8 flex flex-col items-start gap-3">
+      <a href={url} target="_blank" rel="noopener noreferrer" className="label inline-block" style={{ color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 14 }}>Read the full ayah on Quran.com</a>
+      {keyWord && <button className="label" style={{ color: 'var(--mute)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 14 }} onClick={() => setDeeper(true)}>More from classical sources</button>}
+    </div>
+  );
 
   return (
     <div className="absolute inset-0 fade-in">
@@ -141,6 +183,7 @@ function Snippet({ card, active, openToken, onLayer }) {
           </Layer>
         ))}
       </div>
+      {deeper && <Deeper word={keyWord} verse={verseKey} onClose={() => setDeeper(false)} />}
     </div>
   );
 }
@@ -331,9 +374,9 @@ function Puzzle({ active }) {
 /* ============================================================
    Card switch, controls, and the Feed itself
    ============================================================ */
-function CardBody({ card, active, openToken, onLayer }) {
+function CardBody({ card, active, openToken, onLayer, onOverlay }) {
   switch (card.type) {
-    case 'snippet': return <Snippet card={card} active={active} openToken={openToken} onLayer={onLayer} />;
+    case 'snippet': return <Snippet card={card} active={active} openToken={openToken} onLayer={onLayer} onOverlay={onOverlay} />;
     case 'dhikr': return <Dhikr card={card} active={active} />;
     case 'talk': return <Talk card={card} active={active} />;
     case 'move': return <Move card={card} active={active} />;
@@ -383,6 +426,7 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [openToken, setOpenToken] = useState(0);
+  const [overlay, setOverlay] = useState(false); // a panel is open over the card: hide huh and save
   const [huh, setHuh] = useState({});
   const [saved, setSaved] = useState(() => { const s = store.get('saved', []); return Array.isArray(s) ? s : []; });
   const rec = useRef({});         // per item id: layers, huh, save, done
@@ -535,7 +579,7 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
             {e.kind === 'cp' ? (
               <Checkpoint inSession={inSession} areaName={areaName} breakStart={breakStart} feedStart={feedStart.current} todayMs={todayMs} active={i === cur} onBack={leave('success', onBack)} />
             ) : (
-              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(e.id, { layers: Math.max((rec.current[e.id] || {}).layers || 0, n) })} />
+              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(e.id, { layers: Math.max((rec.current[e.id] || {}).layers || 0, n) })} onOverlay={i === cur ? setOverlay : undefined} />
             )}
           </section>
         );
@@ -547,7 +591,7 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
       </div>
 
       {/* huh and save, quiet, bottom right */}
-      {onCard && (
+      {onCard && !overlay && (
         <div className="flex items-center gap-4" style={{ position: 'absolute', right: 24, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
           <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} aria-label="Huh"
             style={{ width: 36, height: 36, borderRadius: 9999, fontSize: 12, letterSpacing: '0.02em', border: '1px solid ' + (huh[here.id] ? 'var(--gold)' : 'var(--mute)'), background: huh[here.id] ? 'var(--gold)' : 'transparent', color: huh[here.id] ? 'var(--on-gold)' : 'var(--mute)', transition: 'background-color .3s ease-out, border-color .3s ease-out' }}>huh</button>
