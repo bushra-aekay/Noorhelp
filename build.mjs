@@ -36,6 +36,5 @@ const html = `<!DOCTYPE html>
 </body>
 </html>`;
 fs.writeFileSync('dist/index.html', html);
-if (!INLINE) for (const f of fs.readdirSync('public')) fs.copyFileSync('public/' + f, 'dist/' + f);
-if (!INLINE) execSync('node scripts/build-roots.mjs', { stdio: 'inherit' });
+if (!INLINE) fs.cpSync('public', 'dist', { recursive: true });
 console.log('built', (html.length / 1024).toFixed(0) + ' KB');

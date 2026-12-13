@@ -20,8 +20,14 @@ They are read only inside `api/quran.js` and never reach the browser. Optional: 
 
 ## Roots (Quranic Universal Library)
 
-Download the morphology JSON from QUL and save it as `data/qul-morphology.json`. The build turns it into `dist/data/roots.json`
-(`node scripts/build-roots.mjs`). Without it the cards still work and show the hand written roots only.
+`public/data/word-roots.json` maps `surah:ayah:word` to a root, and `public/data/root-stats.json` holds how often each root occurs.
+Make both from QUL's word-root SQLite file (needs Node 22.13 or newer), then commit them:
+
+```
+node scripts/build-word-roots.mjs path/to/word-root.db
+```
+
+Without these files the cards still work and show the hand written roots only.
 
 ## Cards
 

@@ -29,10 +29,13 @@ async function api(kind, key) {
 export const getVerse = (key) => api('verse', key);
 export const getTafsir = (key) => api('tafsir', key);
 
-/* ---- roots (Quranic Universal Library), built into /data/roots.json ---- */
+/* ---- roots (Quranic Universal Library): public/data/word-roots.json and root-stats.json,
+   made from QUL's word-root.db by scripts/build-word-roots.mjs ---- */
 let rootsP = null;
-export const loadRoots = () => (rootsP = rootsP || fetch('/data/roots.json').then((r) => (r.ok ? r.json() : null)).catch(() => null));
-const rootAt = (roots, vk, pos) => (roots && roots.v && roots.v[vk] && roots.v[vk][pos - 1]) || '';
+export const loadRoots = () => (rootsP = rootsP || Promise.all([fetch('/data/word-roots.json'), fetch('/data/root-stats.json')])
+  .then(async ([a, b]) => (a.ok ? { map: await a.json(), stats: b.ok ? await b.json() : {} } : null))
+  .catch(() => null));
+const rootAt = (roots, vk, pos) => (roots && roots.map && roots.map[vk + ':' + pos]) || '';
 
 const LATIN = { 'ء': 'ʾ', 'أ': 'ʾ', 'إ': 'ʾ', 'ؤ': 'ʾ', 'ئ': 'ʾ', 'ا': 'ʾ', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'ḥ', 'خ': 'kh', 'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 'ṣ', 'ض': 'ḍ', 'ط': 'ṭ', 'ظ': 'ẓ', 'ع': 'ʿ', 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'y' };
 export const rootLatin = (root) => root.split(' ').map((c) => LATIN[c] || c).join('-');
@@ -53,7 +56,7 @@ function interesting(roots, words, vk) {
   const scored = words.map((w) => {
     const root = rootAt(roots, vk(w), w.pos);
     if (!root) return null;
-    const st = (roots.r && roots.r[root]) || [0, 0];
+    const st = (roots.stats && roots.stats[root]) || [0, 0];
     const [freq, forms] = st;
     return { w, root, score: forms - (freq > 400 ? 12 : 0) + Math.random() * 3 };
   }).filter(Boolean).sort((a, b) => b.score - a.score);
