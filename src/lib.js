@@ -30,3 +30,19 @@ export function fmtLong(ms) {
   const h = Math.floor(m / 60), r = m % 60;
   return r ? h + ' h ' + r + ' min' : h + ' h';
 }
+
+/* Ring colours: earthy, ours. Values live in CSS (--c0 .. --c6) and change with the theme. */
+export const PALETTE_SIZE = 7;
+export const colorOf = (shade) => 'var(--c' + (((shade || 0) % PALETTE_SIZE + PALETTE_SIZE) % PALETTE_SIZE) + ')';
+
+/* Starting areas offered on first run: name, daily minutes, away from screen is fine */
+export const PRESET_AREAS = [
+  { name: 'Work', target: 480, awayOk: true, on: true },
+  { name: 'Study', target: 120, awayOk: false, on: true },
+  { name: 'Gym', target: 60, awayOk: true, on: true },
+  { name: 'Quran', target: 30, awayOk: false, on: true },
+  { name: 'Lunch', target: 45, awayOk: true, on: true },
+  { name: 'Sleep', target: 480, awayOk: true, on: true },
+  { name: 'Travel', target: 60, awayOk: true, on: false },
+  { name: 'Misc', target: 60, awayOk: true, on: true },
+];

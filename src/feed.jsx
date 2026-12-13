@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { store, MIN, pad, timeOfDay, fmtLong } from './lib.js';
-import { pick, bucketOf, cardDone, resolve, setBeforeHidden } from './engine.js';
+import { pick, bucketOf, cardDone, resolve, setBeforeHidden, checkpoint, armOf } from './engine.js';
+import { loadSnippet } from './quran.js';
 
-const MAX_CARDS = 3;
+const CHECKPOINT_EVERY = 6;            // cards
+const CHECKPOINT_MINUTES = 10;         // of break, whichever comes first
 
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
@@ -25,9 +27,13 @@ function Source({ children }) {
 }
 
 /* ============================================================
-   a) SNIPPET: one hook line, then four layers you scroll into
+   a) SNIPPET: one hook line, then layers you scroll into.
+   Hand written: hook, key word, meaning, thread. From the API: ayah,
+   translation, tafsir. From QUL: the root. If the API fails the
+   hand written layers still show, with one quiet line.
    ============================================================ */
-const LAYERS = ['The ayah', 'The word', 'The context', 'The thread'];
+const Q = 'Quran.com / Quran Foundation';
+const QUL = 'Quranic Universal Library (Tarteel)';
 
 function Layer({ label, source, children }) {
   return (
@@ -39,11 +45,22 @@ function Layer({ label, source, children }) {
   );
 }
 
+const Quiet = ({ children }) => <p className="label" style={{ fontSize: 14 }}>{children}</p>;
+
 function Snippet({ card, active, openToken, onLayer }) {
   const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null); // null while loading
   const sc = useRef(null);
   const reached = useRef(0);
   const tok = useRef(openToken);
+
+  // starts as soon as the card is on the page, so it is ready by the time it is opened
+  useEffect(() => {
+    let live = true;
+    loadSnippet(card).then((d) => { if (live) setData(d); });
+    return () => { live = false; };
+  }, [card.id]);
+
   useEffect(() => { if (active && openToken !== tok.current) setOpen(true); tok.current = openToken; }, [openToken, active]);
   useEffect(() => { if (open) { reached.current = Math.max(reached.current, 1); onLayer(reached.current); } }, [open]);
   useEffect(() => { if (!active) { setOpen(false); } }, [active]);
@@ -53,42 +70,76 @@ function Snippet({ card, active, openToken, onLayer }) {
     const n = Math.round(el.scrollTop / el.clientHeight) + 1;
     if (n > reached.current) { reached.current = n; onLayer(n); }
   };
-  const q = card.ayahs && `https://quran.com/${card.surah}/${card.ayahs}`;
+  const url = 'https://quran.com/' + card.surah + '/' + card.ayahs;
+  const failed = data && data.ayahFailed;
+  // a generated card with nothing to show has nothing to offer: it says so, once
+  const hook = card.auto ? (data && data.ayah ? data.ayah.translation : card.ref) : card.hook;
+  const hookSize = hook && hook.length > 150 ? 24 : hook && hook.length > 90 ? 28 : 32;
 
   if (!open) {
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center" onClick={() => setOpen(true)} style={{ cursor: 'pointer' }}>
-        <p className="serif" style={{ fontSize: 32, lineHeight: 1.25, maxWidth: 440 }}>{card.hook}</p>
+        <p className="serif" style={{ fontSize: hookSize, lineHeight: 1.25, maxWidth: 440 }}>{hook}</p>
+        {card.auto && <p className="label mt-4">{card.ref}</p>}
         <p className="label" style={{ position: 'absolute', bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 0 }}>Open</p>
       </div>
     );
   }
+
+  // layers, in order, only the ones there is something to put in
+  const layers = [];
+  if (!failed) {
+    layers.push({
+      label: 'The ayah', source: Q + (data && data.ayah ? ' · ' + data.ayah.translationName : ''),
+      body: !data ? <Quiet>Loading.</Quiet> : (
+        <>
+          <p dir="rtl" style={{ fontFamily: "'Amiri Quran', serif", fontSize: data.ayah.arabic.length > 160 ? 28 : 34, lineHeight: 2, textAlign: 'right' }}>{data.ayah.arabic}</p>
+          <p className="mt-6" style={{ fontSize: 17, lineHeight: 1.6 }}>{data.ayah.translation}</p>
+          <p className="label mt-4">{card.ref}</p>
+        </>
+      ),
+    });
+  }
+  const words = data ? data.words : card.auto ? [] : card.words;
+  if (words.length) {
+    const fromQul = words.some((w) => w.fromQul);
+    layers.push({
+      label: 'The word',
+      source: [card.auto ? Q : 'Written for NoorHelp', fromQul ? QUL : null].filter(Boolean).join(' · ') + (fromQul ? ' (roots)' : ''),
+      body: words.map((w, i) => (
+        <div key={i} className={i ? 'mt-10' : ''}>
+          <p dir="rtl" style={{ fontFamily: "'Amiri Quran', serif", fontSize: words.length > 1 ? 48 : 64, lineHeight: 1.8, textAlign: 'right' }}>{w.arabic}</p>
+          {w.translit && <p className="serif" style={{ fontSize: 26, lineHeight: 1.3 }}>{w.translit}</p>}
+          {w.root && <p className="label mt-2">Root {w.root}{w.rootLatin ? ' (' + w.rootLatin + ')' : ''}</p>}
+          <p className="mt-3" style={{ fontSize: 17 }}>{w.meaning}</p>
+        </div>
+      )),
+    });
+  }
+  if (data && data.context) {
+    layers.push({
+      label: 'The context', source: Q + ' · ' + data.context.name,
+      body: <p style={{ fontSize: 17, lineHeight: 1.7 }}>{data.context.text}</p>,
+    });
+  }
+  if (!card.auto && card.thread) {
+    layers.push({ label: 'The thread', source: 'Written for NoorHelp', body: <p className="serif" style={{ fontSize: 30, lineHeight: 1.3 }}>{card.thread}</p> });
+  }
+  if (layers.length === 0) layers.push({ label: card.ref, source: Q, body: <Quiet>Couldn't load the ayah right now.</Quiet> });
+  const last = layers.length - 1;
+  const link = <a href={url} target="_blank" rel="noopener noreferrer" className="label inline-block mt-8" style={{ color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 14 }}>Read the full ayah on Quran.com</a>;
+
   return (
     <div className="absolute inset-0 fade-in">
       <button className="btn-text" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', right: 24, zIndex: 3 }} onClick={() => setOpen(false)}>Close</button>
       <div ref={sc} data-scroller onScroll={onScroll} style={{ height: '100%', overflowY: 'auto', scrollSnapType: 'y mandatory', touchAction: 'pan-y', overscrollBehavior: 'contain' }}>
-        <Layer label={LAYERS[0]} source={'Quran ' + card.surah + ':' + card.ayahs}>
-          <p dir="rtl" style={{ fontFamily: "'Amiri Quran', serif", fontSize: 34, lineHeight: 2, textAlign: 'right' }}>{card.ayah.arabic}</p>
-          <p className="mt-6" style={{ fontSize: 17, lineHeight: 1.6 }}>{card.ayah.translation}</p>
-          <p className="label mt-4">{card.ref}</p>
-        </Layer>
-        <Layer label={LAYERS[1]} source={card.words[0].source || 'PASTE source'}>
-          {card.words.map((w, i) => (
-            <div key={i} className={i ? 'mt-10' : ''}>
-              <p dir="rtl" style={{ fontFamily: "'Amiri Quran', serif", fontSize: card.words.length > 1 ? 48 : 64, lineHeight: 1.8, textAlign: 'right' }}>{w.arabic}</p>
-              <p className="serif" style={{ fontSize: 26, lineHeight: 1.3 }}>{w.translit}</p>
-              {w.root && <p className="label mt-2">Root {w.root}</p>}
-              <p className="mt-3" style={{ fontSize: 17 }}>{w.meaning}</p>
-            </div>
-          ))}
-        </Layer>
-        <Layer label={LAYERS[2]} source={card.context.source}>
-          <p style={{ fontSize: 17, lineHeight: 1.7 }}>{card.context.text}</p>
-        </Layer>
-        <Layer label={LAYERS[3]} source="Written for NoorHelp">
-          <p className="serif" style={{ fontSize: 30, lineHeight: 1.3 }}>{card.thread}</p>
-          <a href={q} target="_blank" rel="noopener noreferrer" className="label inline-block mt-8" style={{ color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 4, fontSize: 14 }}>Read the full ayah on Quran.com</a>
-        </Layer>
+        {layers.map((l, i) => (
+          <Layer key={l.label} label={l.label} source={l.source}>
+            {i === 0 && failed && <div className="mb-6"><Quiet>Couldn't load the ayah right now.</Quiet></div>}
+            {l.body}
+            {i === last && link}
+          </Layer>
+        ))}
       </div>
     </div>
   );
@@ -291,63 +342,111 @@ function CardBody({ card, active, openToken, onLayer }) {
   }
 }
 
-export default function Feed({ trigger, firstId, active: inSession, areaName, focusMs, onBack, onEnd, onClose }) {
-  const [seq, setSeq] = useState(() => {
-    const a = pickCard({ seq: [], firstId, trigger });
-    return [a, pickCard({ seq: [a], firstId, trigger })];
-  });
+/* The nudge back. Every 6 cards or 10 minutes of break, whichever comes first. */
+function Checkpoint({ inSession, areaName, breakStart, feedStart, todayMs, onBack, active }) {
+  const [, setTick] = useState(0);
+  useEffect(() => { if (!active) return; const id = setInterval(() => setTick((t) => t + 1), 15000); return () => clearInterval(id); }, [active]);
+  const now = Date.now();
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+      {inSession ? (
+        <>
+          <p className="serif" style={{ fontSize: 34, lineHeight: 1.2 }}>On break {fmtLong(now - (breakStart || feedStart))}.</p>
+          <p className="mt-3" style={{ fontSize: 18, color: 'var(--mute)' }}>{areaName}, {fmtLong(todayMs())} today.</p>
+          <button className="btn-primary mt-10" onClick={onBack}>Back to {areaName}</button>
+        </>
+      ) : (
+        <p className="serif" style={{ fontSize: 34, lineHeight: 1.2 }}>{fmtLong(now - feedStart)} here.</p>
+      )}
+      <p className="label" style={{ position: 'absolute', bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 0 }}>Swipe up to keep going.</p>
+    </div>
+  );
+}
+
+export default function Feed({ trigger, firstId, active: inSession, areaName, breakStart, todayMs, focusMs, onBack, onEnd, onClose }) {
+  const feedStart = useRef(Date.now());
+  const cpAt = useRef(Date.now());     // when the last checkpoint appeared
+  const counter = useRef(0);
+  const cardsOf = (list) => list.filter((x) => x.kind === 'card');
+  const makeCard = (list) => ({ id: 'c' + counter.current++, kind: 'card', ...pickCard({ seq: cardsOf(list), firstId, trigger }) });
+  const dueAt = (list) => {
+    // would the item after `list` be a checkpoint?
+    if (list.length && list[list.length - 1].kind === 'cp') return false;
+    const lastCp = list.map((x) => x.kind).lastIndexOf('cp');
+    const n = cardsOf(list.slice(lastCp + 1)).length;
+    return n >= CHECKPOINT_EVERY || Date.now() - cpAt.current >= CHECKPOINT_MINUTES * MIN;
+  };
+  const nextItem = (list) => (dueAt(list) ? { id: 'k' + counter.current++, kind: 'cp' } : makeCard(list));
+
+  const [items, setItems] = useState(() => { const a = makeCard([]); return [a, makeCard([a])]; });
   const [cur, setCur] = useState(0);
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [openToken, setOpenToken] = useState(0);
   const [huh, setHuh] = useState({});
   const [saved, setSaved] = useState(() => { const s = store.get('saved', []); return Array.isArray(s) ? s : []; });
-  const [, setTick] = useState(0);
-  const rec = useRef({});         // per card index: layers, huh, save
+  const rec = useRef({});         // per item id: layers, huh, save, done
   const shownAt = useRef(Date.now());
   const curRef = useRef(0); curRef.current = cur;
-  const seqRef = useRef(seq); seqRef.current = seq;
+  const itemsRef = useRef(items); itemsRef.current = items;
   const g = useRef(null);
   const suppress = useRef(false);
   const lock = useRef(0);
 
-  const BACK = MAX_CARDS;
-  const entryAt = (i) => (i < MAX_CARDS ? seq[i] : null);
-
-  useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 10000); return () => clearInterval(id); }, []);
+  const itemAt = (i) => itemsRef.current[i];
 
   // log what happened with a card as it is left
   const finalize = (i) => {
-    const e = seqRef.current[i];
-    if (!e) return;
-    const r = rec.current[i] || {};
+    const e = itemAt(i);
+    if (!e || e.kind !== 'card') return;
+    const r = rec.current[e.id] || {};
     if (r.done) return;
-    rec.current[i] = { ...r, done: true };
+    rec.current[e.id] = { ...r, done: true };
     const dwell = Date.now() - shownAt.current;
     const fast = dwell < 3000;
     const log = store.get('feedlog', []);
     const entry = { cardId: e.card.id, type: e.card.type, trigger, ctx: timeOfDay(Date.now()), t: Date.now(), dwell, fast, layers: r.layers || 0, huh: !!r.huh, save: !!r.save, sample: e.why ? e.why.sample : null };
     store.set('feedlog', [...(Array.isArray(log) ? log : []), entry].slice(-500));
-    cardDone({ cardId: e.card.id, bucket: bucketOf(trigger), fast, huh: !!r.huh, save: !!r.save });
+    cardDone({ cardId: armOf(e.card), bucket: bucketOf(trigger), fast, huh: !!r.huh, save: !!r.save });
+  };
+  const settleCheckpoint = (i, outcome) => {
+    const e = itemAt(i);
+    if (!e || e.kind !== 'cp') return;
+    const r = rec.current[e.id] || {};
+    if (r.cpDone) return;
+    rec.current[e.id] = { ...r, cpDone: true };
+    checkpoint(trigger, outcome, inSession);
   };
   // leaving the app while the feed is open ends this card and fails what is waiting
   useEffect(() => { setBeforeHidden(() => finalize(curRef.current)); return () => setBeforeHidden(null); }, []);
   // leaving the feed: the way out decides the outcome
-  const leave = (outcome, fn) => () => { finalize(curRef.current); if (outcome) resolve(outcome, 'went back'); fn(); };
+  const leave = (outcome, fn) => () => {
+    finalize(curRef.current);
+    if (outcome === 'success') settleCheckpoint(curRef.current, 'returned');
+    if (outcome) resolve(outcome, 'went back');
+    fn();
+  };
   useEffect(() => () => finalize(curRef.current), []);
 
   const go = (to) => {
     const i = curRef.current;
-    if (to < 0 || to > BACK || to === i) return;
+    if (to < 0 || to === i) return;
     if (Date.now() < lock.current) return;
     lock.current = Date.now() + 380;
     finalize(i);
-    shownAt.current = Date.now();
-    // pick ahead so the next card is already on screen when it slides in
-    if (to + 1 < MAX_CARDS && seqRef.current.length < to + 2) {
-      const next = [...seqRef.current, pickCard({ seq: seqRef.current, firstId, trigger })];
-      seqRef.current = next; setSeq(next);
+    let list = itemsRef.current;
+    if (to > i) {
+      settleCheckpoint(i, 'passed');
+      // time may have run out while this card was on screen
+      if (to === list.length - 1 && list[to].kind === 'card' && dueAt(list.slice(0, to))) list = list.slice(0, to);
+      else list = list.slice(0, to + 1);
+      if (list.length <= to) list = [...list, { id: 'k' + counter.current++, kind: 'cp' }];
     }
+    // pick ahead so the next one is already on the page when it slides in
+    while (list.length < to + 2) list = [...list, nextItem(list)];
+    if (list[to].kind === 'cp') cpAt.current = Date.now();
+    itemsRef.current = list; setItems(list);
+    shownAt.current = Date.now();
     setCur(to);
   };
   const next = () => go(curRef.current + 1);
@@ -380,7 +479,7 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, fo
     if (!s.vertical && Math.abs(ddy) > 12 && Math.abs(ddy) > Math.abs(ddx)) { s.vertical = true; setDragging(true); }
     if (s.vertical) {
       let d = ddy * 0.6;
-      if ((curRef.current === 0 && d > 0) || (curRef.current === BACK && d < 0)) d *= 0.2;
+      if (curRef.current === 0 && d > 0) d *= 0.2;
       setDy(Math.max(-160, Math.min(160, d)));
     }
   };
@@ -409,41 +508,34 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, fo
     onPointerUp: (e) => { if (e.pointerType === 'mouse' && g.current) end(e.clientX, e.clientY); },
   };
 
-  const mark = (i, patch) => { rec.current[i] = { ...(rec.current[i] || {}), ...patch }; };
-  const here = entryAt(cur);
-  const toggleHuh = () => { const v = !huh[cur]; setHuh((h) => ({ ...h, [cur]: v })); mark(cur, { huh: v }); };
-  const isSaved = here ? saved.includes(here.card.id) : false;
+  const here = items[cur];
+  const onCard = here && here.kind === 'card';
+  const mark = (id, patch) => { rec.current[id] = { ...(rec.current[id] || {}), ...patch }; };
+  const toggleHuh = () => { const v = !huh[here.id]; setHuh((h) => ({ ...h, [here.id]: v })); mark(here.id, { huh: v }); };
+  const isSaved = onCard ? saved.includes(here.card.id) : false;
   const toggleSave = () => {
-    if (!here) return;
     const n = isSaved ? saved.filter((x) => x !== here.card.id) : [...saved, here.card.id];
-    setSaved(n); store.set('saved', n); mark(cur, { save: !isSaved });
+    setSaved(n); store.set('saved', n); mark(here.id, { save: !isSaved });
   };
 
-  const items = [];
-  for (let i = Math.max(0, cur - 1); i <= Math.min(BACK, cur + 1); i++) items.push(i);
+  const win = [];
+  for (let i = Math.max(0, cur - 1); i <= Math.min(items.length - 1, cur + 1); i++) win.push(i);
   const backLabel = inSession ? 'Back to ' + areaName : 'Home';
+  const goBack = inSession ? leave('success', onBack) : leave(null, onClose);
 
   return (
     <div className="fixed inset-0 noselect" style={{ background: 'var(--bg)', overflow: 'hidden', touchAction: 'none' }}
       onWheel={onWheel} onClickCapture={(e) => { if (suppress.current) { e.stopPropagation(); e.preventDefault(); } }} {...touch}>
-      {items.map((i) => {
-        const e = entryAt(i);
-        const isBack = i === BACK;
-        if (!isBack && !e) return null;
+      {win.map((i) => {
+        const e = items[i];
         const off = (i - cur) * 100;
         return (
-          <section key={isBack ? 'back' : e.card.id + ':' + i} aria-hidden={i !== cur}
+          <section key={e.id} aria-hidden={i !== cur}
             style={{ position: 'absolute', inset: 0, transform: 'translate3d(0, calc(' + off + '% + ' + dy + 'px), 0)', transition: dragging ? 'none' : 'transform .4s ease-out', willChange: 'transform' }}>
-            {isBack ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                <p className="serif" style={{ fontSize: 32, lineHeight: 1.25, maxWidth: 420 }}>
-                  {inSession ? 'Back to ' + areaName + '. ' + fmtLong(focusMs()) + ' so far.' : 'Back home.'}
-                </p>
-                <button className="btn-primary mt-10" onClick={inSession ? leave('success', onBack) : leave(null, onClose)}>{backLabel}</button>
-                {inSession && <button className="btn-text mt-4" onClick={leave('success', onEnd)}>End session</button>}
-              </div>
+            {e.kind === 'cp' ? (
+              <Checkpoint inSession={inSession} areaName={areaName} breakStart={breakStart} feedStart={feedStart.current} todayMs={todayMs} active={i === cur} onBack={leave('success', onBack)} />
             ) : (
-              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(i, { layers: Math.max((rec.current[i] || {}).layers || 0, n) })} />
+              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(e.id, { layers: Math.max((rec.current[e.id] || {}).layers || 0, n) })} />
             )}
           </section>
         );
@@ -451,14 +543,14 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, fo
 
       {/* always-visible link, on every card */}
       <div style={{ position: 'absolute', top: 0, left: 0, padding: 'max(env(safe-area-inset-top), 20px) 24px 0', zIndex: 5 }}>
-        <button className="btn-text" onClick={inSession ? leave('success', onBack) : leave(null, onClose)}>{backLabel}</button>
+        <button className="btn-text" onClick={goBack}>{backLabel}</button>
       </div>
 
       {/* huh and save, quiet, bottom right */}
-      {here && cur < BACK && (
+      {onCard && (
         <div className="flex items-center gap-4" style={{ position: 'absolute', right: 24, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
-          <button onClick={toggleHuh} aria-pressed={!!huh[cur]} aria-label="Huh"
-            style={{ width: 36, height: 36, borderRadius: 9999, fontSize: 12, letterSpacing: '0.02em', border: '1px solid ' + (huh[cur] ? 'var(--gold)' : 'var(--mute)'), background: huh[cur] ? 'var(--gold)' : 'transparent', color: huh[cur] ? 'var(--on-gold)' : 'var(--mute)', transition: 'background-color .3s ease-out, border-color .3s ease-out' }}>huh</button>
+          <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} aria-label="Huh"
+            style={{ width: 36, height: 36, borderRadius: 9999, fontSize: 12, letterSpacing: '0.02em', border: '1px solid ' + (huh[here.id] ? 'var(--gold)' : 'var(--mute)'), background: huh[here.id] ? 'var(--gold)' : 'transparent', color: huh[here.id] ? 'var(--on-gold)' : 'var(--mute)', transition: 'background-color .3s ease-out, border-color .3s ease-out' }}>huh</button>
           <button onClick={toggleSave} aria-pressed={isSaved} aria-label="Save" style={{ color: isSaved ? 'var(--gold)' : 'var(--mute)', height: 36, display: 'flex', alignItems: 'center' }}>
             <Svg d={BOOKMARK} fill={isSaved ? 'currentColor' : 'none'} />
           </button>

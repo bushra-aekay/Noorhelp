@@ -2,13 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { --bg:#F6F1E7; --ink:#1F1B16; --mute:#6B6357; --line:#E4DCCB; --gold:#B08A3E; --gold-rgb:176,138,62; --on-gold:#1F1B16; }
-[data-theme="night"] { --bg:#15130F; --ink:#EDE6D6; --mute:#9A917F; --line:#2B2720; }
+:root {
+  --bg:#F6F1E7; --ink:#1F1B16; --mute:#6B6357; --line:#E4DCCB; --gold:#B08A3E; --gold-rgb:176,138,62; --on-gold:#1F1B16; --desk:#E8DFCC;
+  /* ring colours: terracotta, teal, fern, dusty rose, saffron, clay, steel */
+  --c0:#C25B3F; --c1:#2B7F7A; --c2:#6E8F4E; --c3:#C47C86; --c4:#D19A2A; --c5:#8C6A4F; --c6:#5E8396;
+}
+[data-theme="night"] {
+  --bg:#1D1915; --ink:#F1EADB; --mute:#A39A88; --line:#342E27; --desk:#12100D;
+  --c0:#E27A5C; --c1:#4FB0A8; --c2:#8DB06B; --c3:#E09AA3; --c4:#E0AE45; --c5:#B58E6E; --c6:#7FA3B8;
+}
 
 html, body, #root { height: 100%; }
-html { overscroll-behavior: none; background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { overflow: hidden; background: var(--desk); }
+/* the app is always a phone: full screen on a phone, a phone-sized frame elsewhere */
+#frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg); transform: translateZ(0); }
+@media (min-width: 520px) {
+  #root { display: flex; align-items: center; justify-content: center; }
+  #frame { width: 390px; height: min(844px, calc(100% - 48px)); border: 1px solid var(--line); border-radius: 44px; }
+}
+html { overscroll-behavior: none; background: var(--desk); -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0; background: var(--bg); color: var(--ink);
+  margin: 0; color: var(--ink);
   font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.6;
   font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent; transition: background-color .4s ease-out, color .4s ease-out;
@@ -37,3 +51,6 @@ input, select { font: inherit; color: inherit; background: none; border-radius: 
 }
 ::-webkit-scrollbar { display: none; }
 * { scrollbar-width: none; }
+
+@keyframes ringDraw { to { stroke-dashoffset: calc(var(--len) * 0.3); } }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }

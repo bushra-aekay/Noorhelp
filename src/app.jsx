@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
-import { store, MIN, uid, pad, timeOfDay, fmtLong } from './lib.js';
+import { store, MIN, uid, pad, timeOfDay, fmtLong, colorOf, PALETTE_SIZE } from './lib.js';
+import { Splash, Onboarding } from './welcome.jsx';
+import About from './about.jsx';
 import { CARDS } from './content.js';
 import Feed from './feed.jsx';
 import EnginePanel from './panel.jsx';
@@ -21,7 +23,6 @@ function greeting(now) {
   if (h >= 16 && h < 21) return 'Evening.';
   return 'Late night.';
 }
-const isNightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 4; };
 
 // "42" under a ring: minutes, or h and mm once past an hour
 function fmtShort(ms) {
@@ -39,18 +40,11 @@ function fmtClock(ms) {
 /* ============================================================
    Areas
    ============================================================ */
-const SHADES = [1, 0.75, 0.55, 0.4, 0.25]; // tints of ink only
-const DEFAULT_AREAS = [
-  { id: 'work', name: 'Work', target: 60, awayOk: true, shade: 0 },
-  { id: 'study', name: 'Study', target: 60, awayOk: false, shade: 1 },
-  { id: 'gym', name: 'Gym', target: 60, awayOk: true, shade: 2 },
-  { id: 'quran', name: 'Quran', target: 60, awayOk: false, shade: 3 },
-  { id: 'lunch', name: 'Lunch', target: 60, awayOk: true, shade: 4 },
-];
+// each area keeps a colour index (`shade`) into the palette in CSS
 function loadAreas() {
   const v = store.get('areas', null);
   if (Array.isArray(v) && v.every((a) => a && typeof a.id === 'string' && typeof a.name === 'string')) return v;
-  return DEFAULT_AREAS;
+  return [];
 }
 function loadBlocks() {
   const v = store.get('blocks', []);
@@ -58,8 +52,8 @@ function loadBlocks() {
 }
 function nextShade(areas) {
   const used = new Set(areas.map((a) => a.shade));
-  for (let i = 0; i < SHADES.length; i++) if (!used.has(i)) return i;
-  return areas.length % SHADES.length;
+  for (let i = 0; i < PALETTE_SIZE; i++) if (!used.has(i)) return i;
+  return areas.length % PALETTE_SIZE;
 }
 
 /* ============================================================
@@ -131,8 +125,8 @@ function Ring({ area, ms }) {
       <circle cx="26" cy="26" r={R} fill="none" stroke="var(--line)" strokeWidth="4" />
       <circle
         cx="26" cy="26" r={R} fill="none" strokeWidth="4" strokeLinecap="round"
-        stroke={hasTarget ? 'var(--gold)' : 'var(--ink)'}
-        strokeOpacity={hasTarget ? 1 : SHADES[area.shade % SHADES.length]}
+        stroke={colorOf(area.shade)}
+        strokeOpacity={hasTarget ? 1 : 0.6}
         strokeDasharray={C} strokeDashoffset={C * (1 - frac)}
         style={{ transition: 'stroke-dashoffset .45s ease-out', opacity: frac === 0 ? 0 : 1 }}
       />
@@ -143,7 +137,7 @@ function Ring({ area, ms }) {
 function RingItem({ area, ms, onStart, onEdit }) {
   const press = usePress({ onTap: onStart, onLong: onEdit });
   return (
-    <button {...press} className="noselect flex flex-col items-center text-center" style={{ flex: '1 1 0', minWidth: 56, maxWidth: 84, touchAction: 'pan-x' }} aria-label={'Start ' + area.name}>
+    <button {...press} className="noselect flex flex-col items-center text-center" style={{ touchAction: 'manipulation' }} aria-label={'Start ' + area.name}>
       <Ring area={area} ms={ms} />
       <span className="mt-2 text-[13px] leading-tight w-full truncate">{area.name}</span>
       <span className="label mt-0.5" style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtShort(ms)}</span>
@@ -152,7 +146,7 @@ function RingItem({ area, ms, onStart, onEdit }) {
 }
 
 function Swatch({ shade }) {
-  return <span style={{ width: 10, height: 10, background: 'var(--ink)', opacity: SHADES[shade % SHADES.length], display: 'inline-block' }} />;
+  return <span style={{ width: 10, height: 10, background: colorOf(shade), display: 'inline-block', borderRadius: 9999 }} />;
 }
 
 function Sheet({ children, onClose }) {
@@ -164,7 +158,7 @@ function Sheet({ children, onClose }) {
   return (
     <div className="fixed inset-0 z-40">
       <div className="absolute inset-0 fade-in" style={{ background: 'rgba(20,16,10,0.4)' }} onClick={onClose} />
-      <div className="absolute bottom-0 inset-x-0 bg-paper border-t border-line sheet-in px-6 pt-6 overflow-y-auto" style={{ maxHeight: '88dvh', paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
+      <div className="absolute bottom-0 inset-x-0 bg-paper border-t border-line sheet-in px-6 pt-6 overflow-y-auto" style={{ maxHeight: '88%', paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
         <div className="mx-auto" style={{ maxWidth: 480 }}>{children}</div>
       </div>
     </div>
@@ -246,10 +240,13 @@ function LogSheet({ areas, now, onSave, onClose }) {
   const [to, setTo] = useState(toHM(end0));
   const base = yesterday ? addDays(startOfDay(now), -1) : startOfDay(now);
   const at = (hm) => { const [h, m] = hm.split(':').map(Number); const d = new Date(base); d.setHours(h || 0, m || 0, 0, 0); return d.getTime(); };
-  const s = at(from), e = at(to);
+  const s = at(from);
+  let e = at(to);
+  const overnight = !!from && !!to && e < s; // sleep, travel: runs past midnight
+  if (overnight) e += 24 * HOUR;
   let problem = '';
   if (!from || !to) problem = 'Pick both times.';
-  else if (e <= s) problem = 'The end comes before the start.';
+  else if (e === s) problem = 'Start and end are the same.';
   else if (e > now) problem = 'That time has not come yet.';
   return (
     <Sheet onClose={onClose}>
@@ -271,7 +268,7 @@ function LogSheet({ areas, now, onSave, onClose }) {
         <label className="flex-1"><span className="label">End</span>
           <input type="time" className="field serif" style={{ fontSize: 28 }} value={to} onChange={(ev) => setTo(ev.target.value)} /></label>
       </div>
-      <p className="label mt-3" style={{ minHeight: 20 }}>{problem || fmtLong(e - s)}</p>
+      <p className="label mt-3" style={{ minHeight: 20 }}>{problem || fmtLong(e - s) + (overnight ? ', past midnight' : '')}</p>
       <div className="mt-6 flex items-center justify-between">
         <button className="btn-text" onClick={onClose}>Close</button>
         <button className="btn-primary disabled:opacity-40" disabled={!!problem || !areaId} onClick={() => onSave({ id: uid(), areaId, start: s, end: e, kind: 'logged' })}>Log</button>
@@ -317,7 +314,7 @@ function DayBar({ blocks, areas, now }) {
         {today.map((b) => {
           const l = (Math.max(b.start, s) - s) / span * 100;
           const w = Math.max(overlap(b.start, b.end, s, e) / span * 100, 0.4);
-          return <span key={b.id} style={{ position: 'absolute', left: l + '%', width: w + '%', top: 0, bottom: 0, background: 'var(--ink)', opacity: SHADES[byId[b.areaId].shade % SHADES.length] }} />;
+          return <span key={b.id} style={{ position: 'absolute', left: l + '%', width: w + '%', top: 0, bottom: 0, background: colorOf(byId[b.areaId].shade), borderLeft: '1px solid var(--bg)' }} />;
         })}
         <span style={{ position: 'absolute', left: ((now - s) / span * 100) + '%', top: -4, bottom: -4, width: 1, background: 'var(--gold)' }} />
       </div>
@@ -338,7 +335,7 @@ function StackChart({ days, areas, month }) {
             {areas.map((a) => {
               const ms = d.per[a.id] || 0;
               if (!ms) return null;
-              return <span key={a.id} style={{ height: Math.max(1, ms / scale * H), background: 'var(--ink)', opacity: SHADES[a.shade % SHADES.length], borderTop: '1px solid var(--bg)' }} />;
+              return <span key={a.id} style={{ height: Math.max(1, ms / scale * H), background: colorOf(a.shade), borderTop: '1px solid var(--bg)' }} />;
             })}
           </div>
         ))}
@@ -402,15 +399,18 @@ function Timeline({ blocks, areas, now }) {
    HOME
    ============================================================ */
 
-function Home({ alarm, hook, areas, blocks, now, onStart, onEditArea, onAddArea, onLog, onOpenHook, onEngine }) {
+function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditArea, onAddArea, onLog, onOpenHook, onEngine }) {
   const today = startOfDay(now), tomorrow = addDays(today, 1);
   const todayMs = (id) => blocks.reduce((t, b) => (b.areaId === id ? t + overlap(b.start, b.end, today, tomorrow) : t), 0);
   const namePress = usePress({ onLong: onEngine, ms: 1000 });
   return (
-    <div className="fade-in" style={{ minHeight: '100dvh' }}>
+    <div className="fade-in absolute inset-0 overflow-y-auto">
       <main className="mx-auto px-6" style={{ maxWidth: 520, paddingTop: 'max(env(safe-area-inset-top), 24px)', paddingBottom: alarm ? 48 : 190 }}>
-        <button {...namePress} className="noselect label" style={{ touchAction: 'manipulation' }}>NoorHelp</button>
-        <h1 className="serif font-normal mt-8" style={{ fontSize: 46, lineHeight: 1.1 }}>{greeting(now)}</h1>
+        <div className="flex items-center justify-between">
+          <button {...namePress} className="noselect label" style={{ touchAction: 'manipulation' }}>NoorHelp</button>
+          <button onClick={onAbout} aria-label="About" className="label" style={{ width: 28, height: 28, borderRadius: 9999, border: '1px solid var(--mute)', fontFamily: "'Newsreader', serif", fontStyle: 'italic', fontSize: 15, lineHeight: '26px' }}>i</button>
+        </div>
+        <h1 className="serif font-normal mt-8" style={{ fontSize: 40, lineHeight: 1.15 }}>{greeting(now).replace('.', '')}{name ? ', ' + name : ''}.</h1>
         <p className="label mt-2" style={{ fontSize: 13 }}>{new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
 
         {alarm && (
@@ -424,7 +424,7 @@ function Home({ alarm, hook, areas, blocks, now, onStart, onEditArea, onAddArea,
           {areas.length === 0 ? (
             <p className="label">No areas yet.</p>
           ) : (
-            <div className="flex overflow-x-auto" style={{ gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', gap: '20px 8px' }}>
               {areas.map((a) => <RingItem key={a.id} area={a} ms={todayMs(a.id)} onStart={() => onStart(a.id)} onEdit={() => onEditArea(a.id)} />)}
             </div>
           )}
@@ -544,6 +544,17 @@ function App() {
   const [gestures, setGestures] = useState(() => store.get('gestures', { up: 0, down: 0 }));
   const [now, setNow] = useState(Date.now());
   const [sheet, setSheet] = useState(null);
+  const [splash, setSplash] = useState(true);
+  const [about, setAbout] = useState(false);
+  const [profile, setProfileS] = useState(() => {
+    const p = store.get('profile', null);
+    if (p && typeof p === 'object') return p;
+    // someone who already had areas before the welcome screen existed skips it
+    return loadAreas().length ? { name: '', done: true } : { name: '', done: false };
+  });
+  const [prefs, setPrefsS] = useState(() => { const p = store.get('prefs', null); return p && p.theme ? p : { theme: 'auto' }; });
+  const setProfile = (p) => { setProfileS(p); store.set('profile', p); };
+  const setPrefs = (p) => { setPrefsS(p); store.set('prefs', p); };
   const [summary, setSummary] = useState(null);
   const [banner, setBanner] = useState(null);
   const [trigger, setTrigger] = useState(() => readFrom() || 'opened');
@@ -555,7 +566,7 @@ function App() {
   });
 
   // the hook card on Home: the engine's top snippet for this moment
-  const [hook] = useState(() => enginePick({ trigger: FROM === 'alarm' ? 'alarm' : 'opened', only: 'snippet', note: 'hook card on Home' }).card);
+  const [hook] = useState(() => enginePick({ trigger: FROM === 'alarm' ? 'alarm' : 'opened', hookOnly: true, note: 'hook card on Home' }).card);
 
   const activeRef = useRef(active);
   const areasRef = useRef(areas);
@@ -568,7 +579,7 @@ function App() {
   // clock for greeting, date and night mode
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id); }, []);
 
-  // night: after 19:00 or when the system is dark
+  // light, dark, or whatever the phone is set to
   const [sysDark, setSysDark] = useState(() => { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return false; } });
   useEffect(() => {
     let mq;
@@ -577,11 +588,11 @@ function App() {
     mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f);
     return () => { mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f); };
   }, []);
-  const night = sysDark || isNightHour(now);
+  const night = prefs.theme === 'dark' || (prefs.theme === 'auto' && sysDark);
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', night ? 'night' : 'day');
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', night ? '#15130F' : '#F6F1E7');
+    if (m) m.setAttribute('content', night ? '#1D1915' : '#F6F1E7');
   }, [night]);
 
   // away detection
@@ -678,19 +689,33 @@ function App() {
 
   const sheetArea = sheet && sheet.type === 'area' && sheet.id ? areas.find((a) => a.id === sheet.id) : null;
 
+  // time spent today in an area, counting the session that is running
+  const todayFor = (areaId) => {
+    const d0 = startOfDay(Date.now()), d1 = addDays(d0, 1);
+    let t = blocks.reduce((n, b) => (b.areaId === areaId ? n + overlap(b.start, b.end, d0, d1) : n), 0);
+    const a = activeRef.current;
+    if (a && a.areaId === areaId) for (const [s0, e0] of a.segs) t += overlap(s0, e0 == null ? Date.now() : e0, d0, d1);
+    return t;
+  };
+  const finishOnboarding = ({ name, areas: made }) => {
+    setAreas(made);
+    setProfile({ name, done: true });
+  };
+
   return (
-    <>
+    <div id="frame">
       {banner && (
         <div className="fixed top-0 inset-x-0 z-50 fade-in text-center bg-paper" style={{ borderBottom: '1px solid var(--line)', padding: 'max(env(safe-area-inset-top), 12px) 24px 12px', fontSize: 14 }}>{banner}</div>
       )}
 
       {feed ? (
         <Feed trigger={feed.trigger} firstId={feed.firstId} active={!!(active && activeArea)} areaName={activeArea ? activeArea.name : ''}
+          breakStart={active ? active.breakStart : null} todayMs={() => (activeArea ? todayFor(activeArea.id) : 0)}
           focusMs={() => (active ? focusMsOf(active, Date.now()) : 0)} onBack={resume} onEnd={endSession} onClose={() => setFeed(null)} />
       ) : active && activeArea ? (
         <Session active={active} area={activeArea} gestures={gestures} onBreak={takeBreak} onEnd={endSession} onGesture={countGesture} />
       ) : (
-        <Home alarm={FROM === 'alarm'} hook={hook} areas={areas} blocks={blocks} now={now} onStart={startSession}
+        <Home name={profile.name} onAbout={() => setAbout(true)} alarm={FROM === 'alarm'} hook={hook} areas={areas} blocks={blocks} now={now} onStart={startSession}
           onEditArea={(id) => setSheet({ type: 'area', id })} onAddArea={() => setSheet({ type: 'area', id: null })}
           onLog={() => setSheet({ type: 'log' })}
           onOpenHook={() => { setTrigger('opened'); setFeed({ trigger: 'opened', firstId: hook.id }); }}
@@ -706,7 +731,10 @@ function App() {
       )}
       {!active && sheet && sheet.type === 'engine' && <EnginePanel trigger={trigger} onClose={() => setSheet(null)} />}
       {!active && !feed && summary && <SummarySheet summary={summary} onDone={() => setSummary(null)} />}
-    </>
+      {about && <About profile={profile} prefs={prefs} onProfile={setProfile} onPrefs={setPrefs} onClose={() => setAbout(false)} />}
+      {!profile.done && <Onboarding onFinish={finishOnboarding} />}
+      {splash && <Splash onDone={() => setSplash(false)} />}
+    </div>
   );
 }
 

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { CARDS } from './content.js';
-import { getState, getStats, sampleFor, bucketOf, reset } from './engine.js';
+import { ARMS, getState, getStats, sampleFor, bucketOf, reset } from './engine.js';
 
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 const n1 = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
@@ -14,7 +13,7 @@ export default function EnginePanel({ trigger, onClose }) {
   const bucket = bucketOf(trigger);
   const E = getState();
   // a fresh draw for every card, in the current bucket
-  const rows = CARDS.map((c) => { const { s, f } = getStats(bucket, c.id); return { c, s, f, mean: (1 + s) / (2 + s + f), sample: sampleFor(bucket, c.id) }; })
+  const rows = ARMS.map((c) => { const { s, f } = getStats(bucket, c.id); return { c, s, f, mean: (1 + s) / (2 + s + f), sample: sampleFor(bucket, c.id) }; })
     .sort((a, b) => b.sample - a.sample);
   const w = E.lastPick;
   const buckets = Object.keys(E.stats);
@@ -27,7 +26,8 @@ export default function EnginePanel({ trigger, onClose }) {
         </div>
         <pre style={{ margin: '16px 0 0', whiteSpace: 'pre-wrap' }}>{`context   ${bucket}
 buckets   ${buckets.length ? buckets.join('  ') : 'none yet'}
-window    10 min; staying = success`}</pre>
+window    10 min; staying = success
+nudges    ${(E.checkpoints && E.checkpoints[bucket] ? E.checkpoints[bucket].returned : 0)} returned, ${(E.checkpoints && E.checkpoints[bucket] ? E.checkpoints[bucket].passed : 0)} swiped past`}</pre>
 
         <p className="label mt-8" style={{ fontFamily: MONO }}>cards in this context, best draw first</p>
         <div style={{ overflowX: 'auto' }}>
