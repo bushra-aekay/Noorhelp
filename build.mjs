@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { execSync } from 'child_process';
 import fs from 'fs';
+const INLINE = process.env.INLINE === '1'; // INLINE=1 gives a single file with data-URI icons (artifact viewer)
 execSync('npx tailwindcss -c tailwind.config.js -i src/input.css -o dist/app.css --minify', { stdio: 'inherit' });
 const r = await build({ entryPoints: ['src/app.jsx'], bundle: true, minify: true, write: false, format: 'iife', target: 'es2019',
   define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.js': 'jsx' } });
@@ -21,9 +22,9 @@ const html = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="NoorHelp">
-<link rel="apple-touch-icon" href="data:image/png;base64,${b64('icon-180.png')}">
-<link rel="icon" type="image/png" href="data:image/png;base64,${b64('icon-192.png')}">
-<link rel="manifest" href="data:application/manifest+json;base64,${Buffer.from(JSON.stringify(manifest)).toString('base64')}">
+<link rel="apple-touch-icon" href="${INLINE ? 'data:image/png;base64,' + b64('icon-180.png') : 'icon-180.png'}">
+<link rel="icon" type="image/png" href="${INLINE ? 'data:image/png;base64,' + b64('icon-192.png') : 'icon-192.png'}">
+<link rel="manifest" href="${INLINE ? 'data:application/manifest+json;base64,' + Buffer.from(JSON.stringify(manifest)).toString('base64') : 'manifest.webmanifest'}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,200..800&display=swap" rel="stylesheet">
@@ -35,4 +36,5 @@ const html = `<!DOCTYPE html>
 </body>
 </html>`;
 fs.writeFileSync('dist/index.html', html);
+if (!INLINE) for (const f of fs.readdirSync('public')) fs.copyFileSync('public/' + f, 'dist/' + f);
 console.log('built', (html.length / 1024).toFixed(0) + ' KB');
