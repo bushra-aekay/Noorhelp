@@ -20,6 +20,7 @@ const Svg = ({ d, size = 22, fill = 'none' }) => (
   </svg>
 );
 const BOOKMARK = 'm19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
+const HEART = 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z';
 const ARROW = 'M15 18l-6-6 6-6';
 const MIC = 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z|M19 10v2a7 7 0 0 1-14 0v-2|M12 19v3';
 
@@ -41,7 +42,7 @@ function Layer({ label, source, children }) {
     <div data-layer style={{ height: '100%', scrollSnapAlign: 'start', position: 'relative', padding: '88px 24px 96px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <p className="label" style={{ position: 'absolute', top: 72, left: 24, right: 24 }}>{label}</p>
       <div className="mx-auto w-full" style={{ maxWidth: 480 }}>{children}</div>
-      <div style={{ position: 'absolute', left: 24, right: 150, bottom: 'max(env(safe-area-inset-bottom), 32px)' }}><Source>{source}</Source></div>
+      <div style={{ position: 'absolute', left: 24, right: 120, bottom: 'max(env(safe-area-inset-bottom), 32px)' }}><Source>{source}</Source></div>
     </div>
   );
 }
@@ -118,7 +119,7 @@ function Snippet({ card, active, openToken, onLayer, onOverlay, onDig }) {
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center" onClick={() => setOpen(true)} style={{ cursor: 'pointer' }}>
         <p className="serif" style={{ fontSize: hookSize, lineHeight: 1.25, maxWidth: 440 }}>{hook}</p>
         {card.auto && <p className="label mt-4">{card.ref}</p>}
-        <p className="absolute" style={{ bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 150, paddingLeft: 24, textAlign: 'left' }}><span className="hint" title="Swipe right, or tap the card">Swipe right to dig deeper</span></p>
+        <p className="absolute" style={{ bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 120, paddingLeft: 24, textAlign: 'left' }}><span className="hint" title="Swipe right, or tap the card">Swipe right to dig deeper</span></p>
       </div>
     );
   }
@@ -602,14 +603,14 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
         </div>
       )}
 
-      {/* two quiet marks, bottom right. "This helps" tells NoorHelp what to show more of; Save keeps the card in Saved on Home */}
+      {/* two quiet marks, bottom right. The heart tells NoorHelp to show more like this; the bookmark keeps the card in Saved on Home */}
       {onCard && !overlay && (
-        <div className="flex items-center gap-5" style={{ position: 'absolute', right: 24, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
-          <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} className="mark" style={{ color: huh[here.id] ? 'var(--gold)' : 'var(--mute)' }}>
-            {huh[here.id] ? 'Helps' : 'This helps'}
+        <div className="flex items-center gap-2" style={{ position: 'absolute', right: 18, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
+          <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} aria-label="I like this" title="I like this" className="mark" style={{ width: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: huh[here.id] ? 'var(--gold)' : 'var(--mute)' }}>
+            <Svg d={HEART} size={24} fill={huh[here.id] ? 'currentColor' : 'none'} />
           </button>
-          <button onClick={toggleSave} aria-pressed={isSaved} className="mark flex items-center gap-1" style={{ color: isSaved ? 'var(--gold)' : 'var(--mute)' }}>
-            <Svg d={BOOKMARK} size={18} fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? 'Saved' : 'Save'}
+          <button onClick={toggleSave} aria-pressed={isSaved} aria-label={isSaved ? 'Saved' : 'Save'} title={isSaved ? 'Saved' : 'Save for later'} className="mark" style={{ width: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: isSaved ? 'var(--gold)' : 'var(--mute)' }}>
+            <Svg d={BOOKMARK} size={24} fill={isSaved ? 'currentColor' : 'none'} />
           </button>
         </div>
       )}
