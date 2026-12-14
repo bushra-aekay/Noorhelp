@@ -18,7 +18,7 @@ body { overflow: hidden; background: var(--desk); }
 #frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg); transform: translateZ(0); }
 @media (min-width: 520px) {
   #root { display: flex; align-items: center; justify-content: center; }
-  #frame { width: 390px; height: min(844px, calc(100% - 48px)); border: 1px solid var(--line); border-radius: 44px; }
+  #frame { width: 390px; height: 844px; flex: none; border: 1px solid var(--line); border-radius: 44px; transform: scale(var(--fit, .86)) translateZ(0); transform-origin: center center; }
 }
 html { overscroll-behavior: none; background: var(--desk); -webkit-text-size-adjust: 100%; }
 body {
@@ -31,6 +31,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 input, select { font: inherit; color: inherit; background: none; border-radius: 0; }
 .serif { font-family: 'Newsreader', Georgia, serif; font-variant-numeric: tabular-nums; }
 .noselect { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hint { font-size: 13.5px; letter-spacing: .02em; color: var(--mute); opacity: .75; border-bottom: 1px dotted var(--mute); padding-bottom: 2px; cursor: pointer; transition: opacity .3s ease-out, color .3s ease-out, border-color .3s ease-out; }
+.hint:hover { opacity: 1; color: var(--ink); border-bottom-color: var(--ink); }
+.mark { font-size: 13.5px; letter-spacing: .02em; height: 36px; transition: color .3s ease-out; }
 .label { font-size: 12.5px; letter-spacing: .02em; color: var(--mute); }
 
 @layer components {

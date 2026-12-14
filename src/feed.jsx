@@ -20,6 +20,7 @@ const Svg = ({ d, size = 22, fill = 'none' }) => (
   </svg>
 );
 const BOOKMARK = 'm19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z';
+const ARROW = 'M15 18l-6-6 6-6';
 const MIC = 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z|M19 10v2a7 7 0 0 1-14 0v-2|M12 19v3';
 
 function Source({ children }) {
@@ -38,9 +39,9 @@ const QUL = 'Quranic Universal Library (Tarteel)';
 function Layer({ label, source, children }) {
   return (
     <div data-layer style={{ height: '100%', scrollSnapAlign: 'start', position: 'relative', padding: '88px 24px 96px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-      <p className="label" style={{ position: 'absolute', top: 72, left: 24 }}>{label}</p>
+      <p className="label" style={{ position: 'absolute', top: 72, left: 24, right: 24 }}>{label}</p>
       <div className="mx-auto w-full" style={{ maxWidth: 480 }}>{children}</div>
-      <div style={{ position: 'absolute', left: 24, right: 128, bottom: 'max(env(safe-area-inset-bottom), 32px)' }}><Source>{source}</Source></div>
+      <div style={{ position: 'absolute', left: 24, right: 150, bottom: 'max(env(safe-area-inset-bottom), 32px)' }}><Source>{source}</Source></div>
     </div>
   );
 }
@@ -57,7 +58,7 @@ function Deeper({ word, verse, onClose }) {
   }, [word, verse]);
   return (
     <div className="absolute inset-0 fade-in" style={{ background: 'var(--bg)', zIndex: 4 }}>
-      <button className="btn-text" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', right: 24, zIndex: 5 }} onClick={onClose}>Close</button>
+      <button className="btn-text flex items-center gap-1" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', left: 18, zIndex: 5 }} onClick={onClose}><Svg d={ARROW} size={18} />Back to the passage</button>
       <div data-scroller style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain', padding: '88px 24px 96px' }}>
         <div className="mx-auto" style={{ maxWidth: 480 }}>
           <p className="label">More from classical sources</p>
@@ -79,7 +80,7 @@ function Deeper({ word, verse, onClose }) {
   );
 }
 
-function Snippet({ card, active, openToken, onLayer, onOverlay }) {
+function Snippet({ card, active, openToken, onLayer, onOverlay, onDig }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null); // null while loading
   const [deeper, setDeeper] = useState(false);
@@ -99,6 +100,7 @@ function Snippet({ card, active, openToken, onLayer, onOverlay }) {
   useEffect(() => { if (!active) { setOpen(false); setDeeper(false); } }, [active]);
 
   useEffect(() => { if (onOverlay) onOverlay(deeper); }, [deeper]);
+  useEffect(() => { if (onDig) onDig(open); }, [open]);
 
   const onScroll = () => {
     const el = sc.current; if (!el) return;
@@ -116,7 +118,7 @@ function Snippet({ card, active, openToken, onLayer, onOverlay }) {
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center" onClick={() => setOpen(true)} style={{ cursor: 'pointer' }}>
         <p className="serif" style={{ fontSize: hookSize, lineHeight: 1.25, maxWidth: 440 }}>{hook}</p>
         {card.auto && <p className="label mt-4">{card.ref}</p>}
-        <p className="label" style={{ position: 'absolute', bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 0 }}>Open</p>
+        <p className="absolute" style={{ bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 150, paddingLeft: 24, textAlign: 'left' }}><span className="hint" title="Swipe right, or tap the card">Swipe right to dig deeper</span></p>
       </div>
     );
   }
@@ -125,12 +127,11 @@ function Snippet({ card, active, openToken, onLayer, onOverlay }) {
   const layers = [];
   if (!failed) {
     layers.push({
-      label: 'The ayah', source: Q + (data && data.ayah ? ' · ' + data.ayah.translationName : ''),
+      label: 'The ayah · ' + card.ref, source: Q + (data && data.ayah ? ' · ' + data.ayah.translationName : ''),
       body: !data ? <Quiet>Loading.</Quiet> : (
         <>
           <p dir="rtl" style={{ fontFamily: "'Amiri Quran', serif", fontSize: data.ayah.arabic.length > 160 ? 28 : 34, lineHeight: 2, textAlign: 'right' }}>{data.ayah.arabic}</p>
           <p className="mt-6" style={{ fontSize: 17, lineHeight: 1.6 }}>{data.ayah.translation}</p>
-          <p className="label mt-4">{card.ref}</p>
         </>
       ),
     });
@@ -173,7 +174,7 @@ function Snippet({ card, active, openToken, onLayer, onOverlay }) {
 
   return (
     <div className="absolute inset-0 fade-in">
-      <button className="btn-text" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', right: 24, zIndex: 3 }} onClick={() => setOpen(false)}>Close</button>
+      <button className="btn-text flex items-center gap-1" style={{ position: 'absolute', top: 'max(env(safe-area-inset-top), 20px)', left: 18, zIndex: 3 }} onClick={() => setOpen(false)}><Svg d={ARROW} size={18} />Back to the card</button>
       <div ref={sc} data-scroller onScroll={onScroll} style={{ height: '100%', overflowY: 'auto', scrollSnapType: 'y mandatory', touchAction: 'pan-y', overscrollBehavior: 'contain' }}>
         {layers.map((l, i) => (
           <Layer key={l.label} label={l.label} source={l.source}>
@@ -374,9 +375,9 @@ function Puzzle({ active }) {
 /* ============================================================
    Card switch, controls, and the Feed itself
    ============================================================ */
-function CardBody({ card, active, openToken, onLayer, onOverlay }) {
+function CardBody({ card, active, openToken, onLayer, onOverlay, onDig }) {
   switch (card.type) {
-    case 'snippet': return <Snippet card={card} active={active} openToken={openToken} onLayer={onLayer} onOverlay={onOverlay} />;
+    case 'snippet': return <Snippet card={card} active={active} openToken={openToken} onLayer={onLayer} onOverlay={onOverlay} onDig={onDig} />;
     case 'dhikr': return <Dhikr card={card} active={active} />;
     case 'talk': return <Talk card={card} active={active} />;
     case 'move': return <Move card={card} active={active} />;
@@ -401,7 +402,7 @@ function Checkpoint({ inSession, areaName, breakStart, feedStart, todayMs, onBac
       ) : (
         <p className="serif" style={{ fontSize: 34, lineHeight: 1.2 }}>{fmtLong(now - feedStart)} here.</p>
       )}
-      <p className="label" style={{ position: 'absolute', bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 0 }}>Swipe up to keep going.</p>
+      <p className="label" style={{ position: 'absolute', bottom: 'max(env(safe-area-inset-bottom), 36px)', left: 0, right: 0 }}>Swipe up if you want more.</p>
     </div>
   );
 }
@@ -427,6 +428,7 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
   const [dragging, setDragging] = useState(false);
   const [openToken, setOpenToken] = useState(0);
   const [overlay, setOverlay] = useState(false); // a panel is open over the card: hide huh and save
+  const [dig, setDig] = useState(false);       // a snippet is open: its own back button takes over
   const [huh, setHuh] = useState({});
   const [saved, setSaved] = useState(() => { const s = store.get('saved', []); return Array.isArray(s) ? s : []; });
   const rec = useRef({});         // per item id: layers, huh, save, done
@@ -558,8 +560,16 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
   const toggleHuh = () => { const v = !huh[here.id]; setHuh((h) => ({ ...h, [here.id]: v })); mark(here.id, { huh: v }); };
   const isSaved = onCard ? saved.includes(here.card.id) : false;
   const toggleSave = () => {
-    const n = isSaved ? saved.filter((x) => x !== here.card.id) : [...saved, here.card.id];
+    const c = here.card;
+    const n = isSaved ? saved.filter((x) => x !== c.id) : [...saved, c.id];
     setSaved(n); store.set('saved', n); mark(here.id, { save: !isSaved });
+    // what the Saved list on Home shows: enough to recognise the card again
+    const list = store.get('savedItems', []).filter((x) => x && x.id !== c.id);
+    if (!isSaved) {
+      const text = c.type === 'snippet' ? (c.auto ? c.ref : c.hook) : (c.type === 'dhikr' ? c.translit + ' · ' + c.meaning : c.type === 'talk' ? 'Talk to Allah' : c.type === 'move' ? 'A short stretch' : 'Sudoku');
+      list.unshift({ id: c.id, type: c.type, text: String(text || c.type), ref: c.ref || null, surah: c.surah || null, ayahs: c.ayahs || null, key: c.key || null, t: Date.now() });
+    }
+    store.set('savedItems', list);
   };
 
   const win = [];
@@ -579,24 +589,27 @@ export default function Feed({ trigger, firstId, active: inSession, areaName, br
             {e.kind === 'cp' ? (
               <Checkpoint inSession={inSession} areaName={areaName} breakStart={breakStart} feedStart={feedStart.current} todayMs={todayMs} active={i === cur} onBack={leave('success', onBack)} />
             ) : (
-              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(e.id, { layers: Math.max((rec.current[e.id] || {}).layers || 0, n) })} onOverlay={i === cur ? setOverlay : undefined} />
+              <CardBody card={e.card} active={i === cur} openToken={openToken} onLayer={(n) => mark(e.id, { layers: Math.max((rec.current[e.id] || {}).layers || 0, n) })} onOverlay={i === cur ? setOverlay : undefined} onDig={i === cur ? setDig : undefined} />
             )}
           </section>
         );
       })}
 
-      {/* always-visible link, on every card */}
-      <div style={{ position: 'absolute', top: 0, left: 0, padding: 'max(env(safe-area-inset-top), 20px) 24px 0', zIndex: 5 }}>
-        <button className="btn-text" onClick={goBack}>{backLabel}</button>
-      </div>
+      {/* the way out of the feed, top left. While a snippet is open, that snippet has its own way back instead */}
+      {!(dig && onCard) && (
+        <div style={{ position: 'absolute', top: 0, left: 0, padding: 'max(env(safe-area-inset-top), 20px) 18px 0', zIndex: 5 }}>
+          <button className="btn-text flex items-center gap-1" onClick={goBack}><Svg d={ARROW} size={18} />{backLabel}</button>
+        </div>
+      )}
 
-      {/* huh and save, quiet, bottom right */}
+      {/* two quiet marks, bottom right. "This helps" tells NoorHelp what to show more of; Save keeps the card in Saved on Home */}
       {onCard && !overlay && (
-        <div className="flex items-center gap-4" style={{ position: 'absolute', right: 24, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
-          <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} aria-label="Huh"
-            style={{ width: 36, height: 36, borderRadius: 9999, fontSize: 12, letterSpacing: '0.02em', border: '1px solid ' + (huh[here.id] ? 'var(--gold)' : 'var(--mute)'), background: huh[here.id] ? 'var(--gold)' : 'transparent', color: huh[here.id] ? 'var(--on-gold)' : 'var(--mute)', transition: 'background-color .3s ease-out, border-color .3s ease-out' }}>huh</button>
-          <button onClick={toggleSave} aria-pressed={isSaved} aria-label="Save" style={{ color: isSaved ? 'var(--gold)' : 'var(--mute)', height: 36, display: 'flex', alignItems: 'center' }}>
-            <Svg d={BOOKMARK} fill={isSaved ? 'currentColor' : 'none'} />
+        <div className="flex items-center gap-5" style={{ position: 'absolute', right: 24, bottom: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 5 }}>
+          <button onClick={toggleHuh} aria-pressed={!!huh[here.id]} className="mark" style={{ color: huh[here.id] ? 'var(--gold)' : 'var(--mute)' }}>
+            {huh[here.id] ? 'Helps' : 'This helps'}
+          </button>
+          <button onClick={toggleSave} aria-pressed={isSaved} className="mark flex items-center gap-1" style={{ color: isSaved ? 'var(--gold)' : 'var(--mute)' }}>
+            <Svg d={BOOKMARK} size={18} fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? 'Saved' : 'Save'}
           </button>
         </div>
       )}

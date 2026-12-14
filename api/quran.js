@@ -14,14 +14,47 @@ const TAFSIR_ID = Number(process.env.QF_TAFSIR_ID || 169);          // Tafsir Ib
 const KEY = /^\d{1,3}:\d{1,3}$/;
 
 const memory = new Map();
+
+// Vercel values are sometimes pasted with spaces, a trailing newline or wrapping quotes.
+const clean = (v) => String(v == null ? '' : v).trim().replace(/^["'`\u201c\u2018]+|["'`\u201d\u2019]+$/g, '').trim();
+
+// Production hosts of the Quran Foundation API (the prelive ones are oauth2-prelive / apis-prelive).
+const SERVICES = {
+  tokenHost: 'https://oauth2.quran.foundation',
+  oauth2BaseUrl: 'https://oauth2.quran.foundation',
+  contentBaseUrl: 'https://apis.quran.foundation/content',
+  gatewayUrl: 'https://apis.quran.foundation',
+};
+const TOKEN_URL = SERVICES.tokenHost + '/oauth2/token';
+
+// The SDK throws only "Token request failed: 401" and drops the response. Wrap fetch so a
+// failed token or content request is logged with its URL, status and body. The request
+// headers (the Basic credentials) and the body we sent are never logged.
+const loggingFetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (!res.ok) {
+    const url = String((input && input.url) || input);
+    const isToken = url.includes('/oauth2/token');
+    let text = '';
+    try { text = (await res.clone().text()).slice(0, 500); } catch (e) { /* ignore */ }
+    console.error('[api/quran] ' + (isToken ? 'token request' : 'api request') + ' failed', { url, status: res.status, body: text });
+  }
+  return res;
+};
+
 let client = null;
 const getClient = () => {
-  if (!process.env.QF_CLIENT_ID || !process.env.QF_CLIENT_SECRET) throw new Error('QF_CLIENT_ID or QF_CLIENT_SECRET is not set');
+  const clientId = clean(process.env.QF_CLIENT_ID);
+  const clientSecret = clean(process.env.QF_CLIENT_SECRET);
+  if (!clientId || !clientSecret) throw new Error('QF_CLIENT_ID or QF_CLIENT_SECRET is not set');
   if (!client) {
+    console.log('[api/quran] token url', TOKEN_URL, '(id length ' + clientId.length + ', secret length ' + clientSecret.length + ')');
     client = createServerClient({
-      clientId: process.env.QF_CLIENT_ID,
-      clientSecret: process.env.QF_CLIENT_SECRET,
+      clientId,
+      clientSecret,
       defaults: { language: 'en' },
+      services: SERVICES,
+      fetch: loggingFetch,
     });
   }
   return client;
@@ -79,4 +112,4 @@ module.exports = async (req, res) => {
     res.status(502).json({ error: 'unavailable' });
   }
 };
-module.exports._test = { plain, paragraphs, setClient: (c) => { client = c; process.env.QF_CLIENT_ID ||= 'x'; process.env.QF_CLIENT_SECRET ||= 'x'; } };
+module.exports._test = { plain, paragraphs, clean, loggingFetch, getClient, setClient: (c) => { client = c; process.env.QF_CLIENT_ID ||= 'x'; process.env.QF_CLIENT_SECRET ||= 'x'; } };

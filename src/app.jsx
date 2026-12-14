@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { store, MIN, uid, pad, timeOfDay, fmtLong, colorOf, PALETTE_SIZE } from './lib.js';
 import { Splash, Onboarding } from './welcome.jsx';
 import About from './about.jsx';
+import Saved from './saved.jsx';
 import { CARDS } from './content.js';
 import Feed from './feed.jsx';
 import EnginePanel from './panel.jsx';
@@ -375,7 +376,7 @@ function Timeline({ blocks, areas, now }) {
         {tab === 'Day' ? <DayBar blocks={blocks} areas={areas} now={now} /> : <StackChart days={days} areas={areas} month={tab === 'Month'} />}
       </div>
       {totals.length === 0 ? (
-        <p className="label mt-6">Nothing tracked yet.</p>
+        <p className="label mt-6">Your day will fill in here.</p>
       ) : (
         <ul className="mt-6" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {totals.map(({ a, ms }) => (
@@ -399,7 +400,7 @@ function Timeline({ blocks, areas, now }) {
    HOME
    ============================================================ */
 
-function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditArea, onAddArea, onLog, onOpenHook, onEngine }) {
+function Home({ name, onAbout, onSaved, alarm, hook, areas, blocks, now, onStart, onEditArea, onAddArea, onLog, onOpenHook, onEngine }) {
   const today = startOfDay(now), tomorrow = addDays(today, 1);
   const todayMs = (id) => blocks.reduce((t, b) => (b.areaId === id ? t + overlap(b.start, b.end, today, tomorrow) : t), 0);
   const namePress = usePress({ onLong: onEngine, ms: 1000 });
@@ -408,7 +409,10 @@ function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditA
       <main className="mx-auto px-6" style={{ maxWidth: 520, paddingTop: 'max(env(safe-area-inset-top), 24px)', paddingBottom: alarm ? 48 : 190 }}>
         <div className="flex items-center justify-between">
           <button {...namePress} className="noselect label" style={{ touchAction: 'manipulation' }}>NoorHelp</button>
+          <div className="flex items-center gap-4">
+          <button className="btn-text" onClick={onSaved}>Saved</button>
           <button onClick={onAbout} aria-label="About" className="label" style={{ width: 28, height: 28, borderRadius: 9999, border: '1px solid var(--mute)', fontFamily: "'Newsreader', serif", fontStyle: 'italic', fontSize: 15, lineHeight: '26px' }}>i</button>
+          </div>
         </div>
         <h1 className="serif font-normal mt-8" style={{ fontSize: 40, lineHeight: 1.15 }}>{greeting(now).replace('.', '')}{name ? ', ' + name : ''}.</h1>
         <p className="label mt-2" style={{ fontSize: 13 }}>{new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -416,13 +420,13 @@ function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditA
         {alarm && (
           <button onClick={onOpenHook} className="block w-full text-left mt-10 pt-6 pb-6 fade-in" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
             <span className="serif block" style={{ fontSize: 28, lineHeight: 1.25 }}>{hook.hook}</span>
-            <span className="label block mt-3">Open</span>
+            <span className="hint inline-block mt-3">Tap to dig in</span>
           </button>
         )}
 
         <section className="mt-12">
           {areas.length === 0 ? (
-            <p className="label">No areas yet.</p>
+            <p className="label">Nothing to track yet. Add an area to begin.</p>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', gap: '20px 8px' }}>
               {areas.map((a) => <RingItem key={a.id} area={a} ms={todayMs(a.id)} onStart={() => onStart(a.id)} onEdit={() => onEditArea(a.id)} />)}
@@ -432,7 +436,7 @@ function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditA
             <button className="btn-text" onClick={onLog}>+ log time</button>
             <button className="btn-text" onClick={onAddArea}>+ area</button>
           </div>
-          <p className="label">Tap a ring to start. Hold to edit.</p>
+          <p className="label">Tap a ring to begin. Press and hold to change it.</p>
         </section>
 
         <div className="mt-12"><Timeline blocks={blocks} areas={areas} now={now} /></div>
@@ -441,7 +445,7 @@ function Home({ name, onAbout, alarm, hook, areas, blocks, now, onStart, onEditA
       {!alarm && <div className="fixed bottom-0 inset-x-0 bg-paper" style={{ borderTop: '1px solid var(--line)', paddingBottom: 'max(env(safe-area-inset-bottom), 16px)' }}>
         <button onClick={onOpenHook} className="block w-full text-left mx-auto px-6 pt-5 pb-1" style={{ maxWidth: 520 }}>
           <span className="serif block" style={{ fontSize: 21, lineHeight: 1.3 }}>{hook.hook}</span>
-          <span className="label block mt-2">Open</span>
+          <span className="hint inline-block mt-2">Tap to dig in</span>
         </button>
       </div>}
     </div>
@@ -503,7 +507,7 @@ function Session({ active, area, gestures, onBreak, onEnd, onGesture }) {
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
       <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: rise + '%', transition: 'height 1s linear', background: 'linear-gradient(to top, rgba(var(--gold-rgb), 0.34), rgba(var(--gold-rgb), 0))' }} />
       <div className="absolute inset-0 flex flex-col items-center" style={{ transform: 'translateY(' + dy * 0.4 + 'px)', transition: dragging ? 'none' : 'transform .4s ease-out', paddingTop: 'max(env(safe-area-inset-top), 20px)', paddingBottom: 'max(env(safe-area-inset-bottom), 20px)' }}>
-        <p className="label" style={{ opacity: showDown ? 0.8 : 0, transition: 'opacity .4s ease-out' }}>swipe down to end</p>
+        <p className="label" style={{ opacity: showDown ? 0.8 : 0, transition: 'opacity .4s ease-out' }}>swipe down when you're done</p>
         <p className="mt-4" style={{ fontSize: 14, letterSpacing: '0.02em' }}>{area.name}</p>
 
         <div className="flex-1 flex flex-col items-center justify-center">
@@ -511,7 +515,7 @@ function Session({ active, area, gestures, onBreak, onEnd, onGesture }) {
           <p className="label mt-4" style={{ minHeight: 20 }}>{breaks >= MIN ? 'Break ' + fmtLong(breaks) : ''}</p>
         </div>
 
-        <p className="label" style={{ opacity: showUp ? 0.8 : 0, transition: 'opacity .4s ease-out' }}>swipe up for a break</p>
+        <p className="label" style={{ opacity: showUp ? 0.8 : 0, transition: 'opacity .4s ease-out' }}>swipe up when you need a break</p>
         <div className="mt-3 flex w-full justify-between px-6" style={{ maxWidth: 520 }}>
           <button className="btn-text" onClick={onEnd}>End</button>
           <button className="btn-text" onClick={onBreak}>Break</button>
@@ -546,6 +550,7 @@ function App() {
   const [sheet, setSheet] = useState(null);
   const [splash, setSplash] = useState(true);
   const [about, setAbout] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [profile, setProfileS] = useState(() => {
     const p = store.get('profile', null);
     if (p && typeof p === 'object') return p;
@@ -715,7 +720,7 @@ function App() {
       ) : active && activeArea ? (
         <Session active={active} area={activeArea} gestures={gestures} onBreak={takeBreak} onEnd={endSession} onGesture={countGesture} />
       ) : (
-        <Home name={profile.name} onAbout={() => setAbout(true)} alarm={FROM === 'alarm'} hook={hook} areas={areas} blocks={blocks} now={now} onStart={startSession}
+        <Home name={profile.name} onAbout={() => setAbout(true)} onSaved={() => setSavedOpen(true)} alarm={FROM === 'alarm'} hook={hook} areas={areas} blocks={blocks} now={now} onStart={startSession}
           onEditArea={(id) => setSheet({ type: 'area', id })} onAddArea={() => setSheet({ type: 'area', id: null })}
           onLog={() => setSheet({ type: 'log' })}
           onOpenHook={() => { setTrigger('opened'); setFeed({ trigger: 'opened', firstId: hook.id }); }}
@@ -731,6 +736,7 @@ function App() {
       )}
       {!active && sheet && sheet.type === 'engine' && <EnginePanel trigger={trigger} onClose={() => setSheet(null)} />}
       {!active && !feed && summary && <SummarySheet summary={summary} onDone={() => setSummary(null)} />}
+      {savedOpen && <Saved onClose={() => setSavedOpen(false)} />}
       {about && <About profile={profile} prefs={prefs} onProfile={setProfile} onPrefs={setPrefs} onClose={() => setAbout(false)} />}
       {!profile.done && <Onboarding onFinish={finishOnboarding} />}
       {splash && <Splash onDone={() => setSplash(false)} />}
@@ -738,4 +744,11 @@ function App() {
   );
 }
 
+// on a desktop the phone frame is a fixed 390 x 844 and is scaled to fit the window, so it
+// looks the same on every screen instead of filling whatever height there is
+const fit = () => {
+  const h = window.innerHeight - 32, w = window.innerWidth - 32;
+  document.documentElement.style.setProperty('--fit', String(Math.max(0.5, Math.min(0.9, h / 844, w / 390))));
+};
+fit(); window.addEventListener('resize', fit);
 createRoot(document.getElementById('root')).render(<App />);

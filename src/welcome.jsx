@@ -53,7 +53,7 @@ export function Onboarding({ onFinish }) {
         {step === 0 && (
           <div className="flex-1 flex flex-col fade-in" key="a">
             <h1 className="serif font-normal mt-10" style={{ fontSize: 40, lineHeight: 1.15 }}>Salaam.</h1>
-            <p className="mt-4" style={{ color: 'var(--mute)' }}>A quiet place to see where your day goes. What should it call you?</p>
+            <p className="mt-4" style={{ color: 'var(--mute)' }}>NoorHelp shows you where your day goes, and offers something better than a scroll when you need a break. What should we call you?</p>
             <input className="field serif mt-10" style={{ fontSize: 30 }} value={name} maxLength={20} placeholder="Your name" aria-label="Your name" autoFocus
               onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setStep(1); }} />
             <div className="flex-1" />
